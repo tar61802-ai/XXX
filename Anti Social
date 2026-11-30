@@ -1,0 +1,269 @@
+local Players, RunService, ReplicatedStorage, StarterGui, CoreGui = game:GetService("Players"), game:GetService("RunService"), game:GetService("ReplicatedStorage"), game:GetService("StarterGui"), game:GetService("CoreGui")
+local lp = Players.LocalPlayer
+
+local AIM_DIST, HEAD_T, WEAPON_T = 18, 0.65, 0.65
+local headScale, wepScale = 2.5, 2.0
+local aimOn, headExpOn, wScaleOn = false, false, false
+local headData, wepData, aimBox = {}, {}, nil
+
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn = "AllInOneCombatOverlay", false
+if not pcall(function() gui.Parent = CoreGui end) then gui.Parent = lp:WaitForChild("PlayerGui") end
+
+local function mkBtn(parent, size, pos, color, text, tSize)
+	local b = Instance.new("TextButton")
+	b.Size, b.Position, b.BackgroundColor3, b.TextColor3 = size, pos, color, Color3.new(1,1,1)
+	b.Font, b.TextSize, b.Text, b.Parent = Enum.Font.SourceSansBold, tSize or 15, text, parent
+	return b
+end
+
+local mainBtn = mkBtn(gui, UDim2.new(0,170,0,40), UDim2.new(0.04,0,0.22,0), Color3.fromRGB(35,115,200), "Combat Menu: OFF", 16)
+mainBtn.Active, mainBtn.Draggable = true, true
+
+local frame = Instance.new("Frame")
+frame.Size, frame.Position, frame.BackgroundColor3, frame.BorderSizePixel = UDim2.new(0,275,0,360), UDim2.new(0.04,0,0.30,0), Color3.fromRGB(24,26,32), 0
+frame.Visible, frame.Active, frame.Draggable, frame.Parent = false, true, true, gui
+
+local aimBtn = mkBtn(frame, UDim2.new(1,-20,0,36), UDim2.new(0,10,0,10), Color3.fromRGB(185,35,35), "Head Aim: OFF")
+
+-- ส่วนปรับขนาดหัว + ทะลุตัวเข้าหัว
+local hLabel = Instance.new("TextLabel")
+hLabel.Size, hLabel.Position, hLabel.BackgroundTransparency = UDim2.new(1,-20,0,22), UDim2.new(0,10,0,52), 1
+hLabel.TextColor3, hLabel.Font, hLabel.TextSize, hLabel.Text, hLabel.Parent = Color3.fromRGB(130,220,255), Enum.Font.SourceSansBold, 14, "Head Size: 2.5x", frame
+
+local hMinusBtn = mkBtn(frame, UDim2.new(0,54,0,30), UDim2.new(0,10,0,76), Color3.fromRGB(60,65,80), "-", 20)
+local hBox = Instance.new("TextBox")
+hBox.Size, hBox.Position, hBox.BackgroundColor3, hBox.TextColor3 = UDim2.new(0,127,0,30), UDim2.new(0,74,0,76), Color3.fromRGB(38,42,52), Color3.new(1,1,1)
+hBox.Font, hBox.TextSize, hBox.ClearTextOnFocus, hBox.Text, hBox.Parent = Enum.Font.SourceSansBold, 14, false, "2.5", frame
+local hPlusBtn = mkBtn(frame, UDim2.new(0,54,0,30), UDim2.new(0,211,0,76), Color3.fromRGB(60,65,80), "+", 20)
+
+local headBtn = mkBtn(frame, UDim2.new(1,-20,0,36), UDim2.new(0,10,0,112), Color3.fromRGB(185,35,35), "Head Focus: OFF")
+
+-- ส่วนปรับขนาดอาวุธ
+local sLabel = Instance.new("TextLabel")
+sLabel.Size, sLabel.Position, sLabel.BackgroundTransparency = UDim2.new(1,-20,0,22), UDim2.new(0,10,0,154), 1
+sLabel.TextColor3, sLabel.Font, sLabel.TextSize, sLabel.Text, sLabel.Parent = Color3.fromRGB(255,225,90), Enum.Font.SourceSansBold, 14, "Weapon Scale: 2x", frame
+
+local minusBtn = mkBtn(frame, UDim2.new(0,54,0,30), UDim2.new(0,10,0,178), Color3.fromRGB(60,65,80), "-", 20)
+local sBox = Instance.new("TextBox")
+sBox.Size, sBox.Position, sBox.BackgroundColor3, sBox.TextColor3 = UDim2.new(0,127,0,30), UDim2.new(0,74,0,178), Color3.fromRGB(38,42,52), Color3.new(1,1,1)
+sBox.Font, sBox.TextSize, sBox.ClearTextOnFocus, sBox.Text, sBox.Parent = Enum.Font.SourceSansBold, 14, false, "2", frame
+local plusBtn = mkBtn(frame, UDim2.new(0,54,0,30), UDim2.new(0,211,0,178), Color3.fromRGB(60,65,80), "+", 20)
+
+local wScaleBtn = mkBtn(frame, UDim2.new(1,-20,0,36), UDim2.new(0,10,0,214), Color3.fromRGB(185,35,35), "Expand Weapon: OFF")
+local scanBtn = mkBtn(frame, UDim2.new(0,122,0,34), UDim2.new(0,10,0,256), Color3.fromRGB(45,130,190), "Scan Weapon", 14)
+local conBtn = mkBtn(frame, UDim2.new(0,123,0,34), UDim2.new(0,142,0,256), Color3.fromRGB(185,95,30), "Open Console", 14)
+
+local logLabel = Instance.new("TextLabel")
+logLabel.Size, logLabel.Position, logLabel.BackgroundColor3, logLabel.TextColor3 = UDim2.new(1,-20,0,54), UDim2.new(0,10,0,296), Color3.fromRGB(17,19,24), Color3.fromRGB(200,235,255)
+logLabel.Font, logLabel.TextSize, logLabel.TextWrapped, logLabel.TextXAlignment, logLabel.TextYAlignment = Enum.Font.Code, 12, true, Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+logLabel.Text, logLabel.Parent = "Ready. เปิด Head Focus + Expand Weapon", frame
+
+pcall(function() aimBox = Instance.new("SelectionBox"); aimBox.Color3, aimBox.LineThickness, aimBox.Parent = Color3.new(1,0,0), 0.04, gui end)
+
+local function mkBox(adornee, thick)
+	local b
+	pcall(function() b = Instance.new("SelectionBox"); b.Color3, b.LineThickness, b.Adornee, b.Parent = Color3.new(1,0,0), thick, adornee, adornee end)
+	return b
+end
+
+local function restoreHead(char)
+	local d = headData[char]
+	if not d then return end
+	pcall(function()
+		if d.Head and d.Head.Parent then
+			d.Head.Size = d.Size
+			d.Head.Transparency = d.T
+			d.Head.CanCollide = d.Col
+			d.Head.Massless = d.Mass
+		end
+		for p, pr in pairs(d.Parts) do
+			if p and p.Parent then
+				p.CanQuery = pr.Q
+				p.CanTouch = pr.Touch
+			end
+		end
+		if d.Box and d.Box.Parent then d.Box:Destroy() end
+	end)
+	headData[char] = nil
+end
+
+local function updHead(char)
+	local head = char:FindFirstChild("Head")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not (head and head:IsA("BasePart") and hum) or hum.Health <= 0 then
+		if headData[char] then restoreHead(char) end
+		return
+	end
+
+	if not headData[char] then
+		local parts = {}
+		for _, p in ipairs(char:GetDescendants()) do
+			if p:IsA("BasePart") and p ~= head then
+				parts[p] = {Q = p.CanQuery, Touch = p.CanTouch}
+			end
+		end
+		headData[char] = {
+			Head = head,
+			Size = head.Size,
+			T = head.Transparency,
+			Col = head.CanCollide,
+			Mass = head.Massless,
+			Parts = parts,
+			Box = mkBox(head, 0.04)
+		}
+		hum.Died:Connect(function() restoreHead(char) end)
+		char.AncestryChanged:Connect(function(_, p) if not p then restoreHead(char) end end)
+	end
+
+	local d = headData[char]
+	pcall(function()
+		-- ปิดการตรวจจับการตีโดนของลำตัว/แขน/ขา ทำให้อาวุธใหญ่ๆ ทะลุตัวไปโดนหัวอย่างเดียว
+		for p in pairs(d.Parts) do
+			if p and p.Parent then
+				p.CanQuery = false
+				p.CanTouch = false
+			end
+		end
+		head.CanCollide = false
+		head.CanQuery = true
+		head.CanTouch = true
+		head.Massless = true
+		head.Transparency = HEAD_T
+		head.Size = d.Size * headScale
+	end)
+end
+
+local function setHeadScale(v)
+	local n = tonumber(v)
+	if not n then hBox.Text = tostring(headScale); return end
+	headScale = math.clamp(math.floor(n * 10 + 0.5) / 10, 1, 6)
+	hLabel.Text, hBox.Text = "Head Size: " .. tostring(headScale) .. "x", tostring(headScale)
+end
+
+local function setWepScale(v)
+	local n = tonumber(v)
+	if not n then sBox.Text = tostring(wepScale); return end
+	wepScale = math.clamp(math.floor(n * 10 + 0.5) / 10, 1, 10)
+	sLabel.Text, sBox.Text = "Weapon Scale: " .. tostring(wepScale) .. "x", tostring(wepScale)
+end
+
+local function getWepParts()
+	local c = lp.Character; if not c then return {} end
+	local w = c:FindFirstChild("Poolcue")
+	if not w then for _, i in ipairs(c:GetChildren()) do if i:IsA("Tool") then w = i break end end end
+	if not w then return {} end
+	local list = {}
+	for _, d in ipairs(w:GetDescendants()) do if d:IsA("BasePart") then table.insert(list, d) end end
+	return list
+end
+
+local function restoreWep(p)
+	local d = wepData[p]; if not d then return end
+	pcall(function()
+		if p and p.Parent then p.Size, p.Transparency, p.CanCollide = d.Size, d.T, d.Col end
+		if d.Box and d.Box.Parent then d.Box:Destroy() end
+	end)
+	wepData[p] = nil
+end
+
+local function applyWep(p)
+	if not wepData[p] then wepData[p] = {Size = p.Size, T = p.Transparency, Col = p.CanCollide, Box = mkBox(p, 0.035)} end
+	local d = wepData[p]
+	pcall(function() p.CanCollide, p.Transparency, p.Size = false, WEAPON_T, d.Size * wepScale end)
+end
+
+local function toggleBtn(btn, state, onTxt, offTxt)
+	btn.Text = state and onTxt or offTxt
+	btn.BackgroundColor3 = state and Color3.fromRGB(35,165,75) or Color3.fromRGB(185,35,35)
+end
+
+mainBtn.MouseButton1Click:Connect(function() frame.Visible = not frame.Visible; mainBtn.Text = frame.Visible and "Combat Menu: ON" or "Combat Menu: OFF" end)
+aimBtn.MouseButton1Click:Connect(function() aimOn = not aimOn; toggleBtn(aimBtn, aimOn, "Head Aim: ON", "Head Aim: OFF"); if not aimOn and aimBox then aimBox.Adornee = nil end end)
+
+headBtn.MouseButton1Click:Connect(function()
+	headExpOn = not headExpOn
+	toggleBtn(headBtn, headExpOn, "Head Focus: ON", "Head Focus: OFF")
+	if not headExpOn then for ch in pairs(headData) do restoreHead(ch) end end
+end)
+
+wScaleBtn.MouseButton1Click:Connect(function() wScaleOn = not wScaleOn; toggleBtn(wScaleBtn, wScaleOn, "Expand Weapon: ON", "Expand Weapon: OFF"); if not wScaleOn then for p in pairs(wepData) do restoreWep(p) end end end)
+
+hMinusBtn.MouseButton1Click:Connect(function() setHeadScale(headScale - 0.5) end)
+hPlusBtn.MouseButton1Click:Connect(function() setHeadScale(headScale + 0.5) end)
+hBox.FocusLost:Connect(function() setHeadScale(hBox.Text) end)
+
+minusBtn.MouseButton1Click:Connect(function() setWepScale(wepScale - 0.5) end)
+plusBtn.MouseButton1Click:Connect(function() setWepScale(wepScale + 0.5) end)
+sBox.FocusLost:Connect(function() setWepScale(sBox.Text) end)
+conBtn.MouseButton1Click:Connect(function() pcall(function() StarterGui:SetCore("DevConsoleVisible", not StarterGui:GetCore("DevConsoleVisible")) end) end)
+
+scanBtn.MouseButton1Click:Connect(function()
+	local c = lp.Character
+	local wName, pCount, rCount = "None", 0, 0
+	print("=== SCAN ===")
+	if c then
+		local w = c:FindFirstChild("Poolcue")
+		if not w then for _, i in ipairs(c:GetChildren()) do if i:IsA("Tool") then w = i break end end end
+		if w then
+			wName = w.Name
+			for _, d in ipairs(w:GetDescendants()) do
+				if d:IsA("BasePart") then pCount += 1; if pCount <= 15 then print("[Part] " .. d:GetFullName() .. " | " .. tostring(d.Size)) end
+				elseif d:IsA("ValueBase") then print("[Val] " .. d:GetFullName() .. " = " .. tostring(d.Value)) end
+			end
+		end
+	end
+	for _, r in ipairs(ReplicatedStorage:GetDescendants()) do if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") then rCount += 1; print("[Rem] " .. r:GetFullName()) end end
+	logLabel.Text = "Weapon: " .. wName .. " (" .. pCount .. " parts)\nRemotes: " .. rCount .. " (ดูใน Console)"
+end)
+
+RunService.RenderStepped:Connect(function()
+	if aimOn then
+		local hrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local best, bestD = nil, AIM_DIST
+			for _, pl in ipairs(Players:GetPlayers()) do
+				if pl ~= lp and pl.Character then
+					local hum, h = pl.Character:FindFirstChildOfClass("Humanoid"), pl.Character:FindFirstChild("Head")
+					if hum and hum.Health > 0 and h and h:IsA("BasePart") then
+						local d = (h.Position - hrp.Position).Magnitude
+						if d < bestD then bestD, best = d, h end
+					end
+				end
+			end
+			if best then
+				if aimBox then aimBox.Adornee = best end
+				local lpPos = Vector3.new(best.Position.X, hrp.Position.Y, best.Position.Z)
+				if (lpPos - hrp.Position).Magnitude > 0.1 then hrp.CFrame = CFrame.new(hrp.Position, lpPos) end
+			elseif aimBox then aimBox.Adornee = nil end
+		end
+	elseif aimBox then
+		aimBox.Adornee = nil
+	end
+
+	-- เขียนทับใน RenderStepped เพื่อสู้กับการล็อกขนาดของเกม
+	if headExpOn then
+		for _, pl in ipairs(Players:GetPlayers()) do
+			if pl ~= lp and pl.Character then
+				updHead(pl.Character)
+			end
+		end
+	end
+end)
+
+RunService.Heartbeat:Connect(function()
+	if headExpOn then
+		for ch in pairs(headData) do
+			local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+			if not (ch and ch.Parent and ch:IsDescendantOf(workspace)) or (hum and hum.Health <= 0) then
+				restoreHead(ch)
+			end
+		end
+	end
+
+	if wScaleOn then
+		local parts, set = getWepParts(), {}
+		for _, p in ipairs(parts) do set[p] = true; applyWep(p) end
+		for p in pairs(wepData) do if not set[p] or not (p.Parent and p:IsDescendantOf(workspace)) then restoreWep(p) end end
+	end
+end)
